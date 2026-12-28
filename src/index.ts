@@ -245,7 +245,22 @@ export default class OtaClient {
                 content = await this.getFileTranslations(filePath);
             } else {
                 if (!this.stringsCache[filePath]) {
-                    this.stringsCache[filePath] = this.getFileTranslations(filePath);
+                    const filePromise = this.getFileTranslations(filePath).then(
+                        (res) => {
+                            // Don't cache a failed request so later calls can retry once connectivity recovers
+                            if (res === null && this.stringsCache[filePath] === filePromise) {
+                                delete this.stringsCache[filePath];
+                            }
+                            return res;
+                        },
+                        (error) => {
+                            if (this.stringsCache[filePath] === filePromise) {
+                                delete this.stringsCache[filePath];
+                            }
+                            throw error;
+                        },
+                    );
+                    this.stringsCache[filePath] = filePromise;
                 }
                 content = await this.stringsCache[filePath];
             }

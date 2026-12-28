@@ -150,6 +150,41 @@ describe('OTA client', () => {
         expect(strings.application.title).toBe(jsonFileContent1.application.title);
     });
 
+    it('should retry file translations request after a failed request', async () => {
+        let file1Calls = 0;
+        const httpClient = {
+            get: jest.fn(async (url: string): Promise<any> => {
+                if (url.endsWith('manifest.json')) {
+                    return manifest;
+                }
+                if (url.includes(jsonFilePath1)) {
+                    file1Calls++;
+                    if (file1Calls === 1) {
+                        throw new Error('offline');
+                    }
+                    return jsonFileContent1;
+                }
+                if (url.includes(jsonFilePath2)) {
+                    return jsonFileContent2;
+                }
+                throw new Error('Unknown request');
+            }),
+        };
+        const newClient = new OtaClient(hash, { httpClient, languageCode });
+
+        const firstStrings = await newClient.getStringsByLocale();
+        expect(firstStrings.application?.title).toBeUndefined();
+        expect(firstStrings.application.description).toBe(jsonFileContent2.application.description);
+
+        const secondStrings = await newClient.getStringsByLocale();
+        expect(secondStrings.application.title).toBe(jsonFileContent1.application.title);
+        expect(secondStrings.application.description).toBe(jsonFileContent2.application.description);
+        expect(file1Calls).toBe(2);
+
+        await newClient.getStringsByLocale();
+        expect(file1Calls).toBe(2);
+    });
+
     it('should re-fetch manifest after clearManifestCache', async () => {
         const httpClient = {
             get: jest.fn(async (): Promise<any> => manifest),
